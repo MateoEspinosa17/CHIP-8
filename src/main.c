@@ -32,7 +32,7 @@ int main() {
                     Chip8_Gfx_Shutdown(&gpu, EXIT_SUCCESS);
                     break;
                 case SDL_KEYUP: 
-                    printf("UP %s = 0x%02X\n", SDL_GetKeyName(event.key.keysym.sym), event.key.keysym.scancode);
+                    printf("UP   %s = 0x%02X\n", SDL_GetKeyName(event.key.keysym.sym), event.key.keysym.scancode);
                     Chip8_Cpu_SetKey(&cpu, event.key.keysym.scancode, KEY_UP);
                     break;
                 case SDL_KEYDOWN:

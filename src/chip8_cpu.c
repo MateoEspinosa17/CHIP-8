@@ -1,4 +1,4 @@
-#include "Chip8_Cpu.h"
+#include "chip8_cpu.h"
 #include <stdio.h>
 #include <stdlib.h>
 /*
@@ -20,6 +20,7 @@ void Chip8_Cpu_Initialize(Chip8_Cpu *cpu) {
     for (uint8_t i = 0; i < STACK_SIZE; i++){ cpu->stack[i]     = 0x00; }
     for (uint16_t i = 0; i < GFX_BUFFER_SIZE; i++){ cpu->gfx[i]  = 0x00; }
     for (uint16_t i = 0; i < KEYPAD_SIZE; i++){ cpu->keypad[i]  = 0x00; }
+    for(uint16_t i = 0; i < FONT_SET_SIZE; i++) {cpu->memory[FONT_SET_INITIAL_ADDRESS + i] = FONT_SET[i]; }
 }
 
 uint8_t Chip8_Cpu_LoadROM(Chip8_Cpu *cpu, const char* filename) {
@@ -75,10 +76,19 @@ void Chip8_Cpu_SetKey(Chip8_Cpu *cpu, uint8_t scan_code, uint8_t value)
         case KEYPAD_F: index = 15; break;       
         default:
             printf("[Info] Scan Code 0x%02X not supported.\n", scan_code);
-            break;
+            return;
     }
 
     cpu->keypad[index] = value;
+
+    // DEBUG KEY PRESSED
+    printf("[DEBUG] [");
+    for (uint8_t i = 0; i < KEYPAD_SIZE; i++)
+    { 
+        printf("%d",cpu->keypad[i]); 
+    }
+    printf("] ");
+
 }
 
 void Chip8_Cpu_EmulateCycle(Chip8_Cpu *cpu) {
@@ -100,8 +110,8 @@ void Chip8_Cpu_EmulateCycle(Chip8_Cpu *cpu) {
                     break;
 
                 case 0x00EE:    // Return from subroutine.
-                    cpu->program_counter = cpu->stack[cpu->stack_pointer];
                     --cpu->stack_pointer;
+                    cpu->program_counter = cpu->stack[cpu->stack_pointer] + 2;
                     break;
 
                 default:
@@ -138,7 +148,7 @@ void Chip8_Cpu_EmulateCycle(Chip8_Cpu *cpu) {
             register_index = (0x0F00 & cpu->op_code) >> 8;
             uint8_t nn = 0x00FF & cpu->op_code;
             
-            if (cpu->V[register_index] == nn) { cpu->program_counter += 4; } // Add 4 to skip next instruction.
+            if (cpu->V[register_index] != nn) { cpu->program_counter += 4; } // Add 4 to skip next instruction.
             else { cpu->program_counter += 2; } // Cond. not met, go to next instruction.
             break;
         }
@@ -231,16 +241,18 @@ void Chip8_Cpu_EmulateCycle(Chip8_Cpu *cpu) {
             cpu->program_counter = cpu->V[0x0] + (cpu->op_code & 0x0FFF);
             break;
 
-        case 0xC000: // Set Vx = nn & rand()
+        case 0xC000: { // Set Vx = nn & rand()
             register_index = (cpu->op_code & 0x0F00) >> 8;
             uint8_t nn = cpu->op_code & 0x00FF;
             cpu->V[register_index] = (uint8_t)rand() & nn;
             break;
+        }
 
         case 0xD000: {    // Display.
             uint8_t max_lines = (0x000F & cpu->op_code);
             uint8_t x = cpu->V[(0x0F00 & cpu->op_code) >> 8];
             uint8_t y = cpu->V[(0x00F0 & cpu->op_code) >> 4];
+            cpu->V[0x0F] = 0;
             
             for (uint8_t line = 0; line < max_lines; line++) {
                 // Get 8bit line from memory address I + line number.
@@ -306,20 +318,37 @@ void Chip8_Cpu_EmulateCycle(Chip8_Cpu *cpu) {
                 }
                 case 0x0015:
                     cpu->delay_timer = cpu->V[x];
+                    cpu->program_counter += 2;
                     break;
                 case 0x0018:
                     cpu->sound_timer = cpu->V[x];
+                    cpu->program_counter += 2;
                     break;
                 case 0x001E:
                     cpu->I += cpu->V[x];
+                    cpu->program_counter += 2;
                     break;
-                case 0x0029:
+                case 0x0029: {
+                    uint8_t i = 0;
+                    uint8_t is_key_pressed = 1;
+                    while (cpu->keypad[i] != is_key_pressed) { ++i; }
+                    cpu->I = FONT_SET_INITIAL_ADDRESS + (i * 5);
+                    cpu->program_counter += 2;
                     break;
+                }
                 case 0x0033:
                     break;
                 case 0x0055:
+                    for (uint8_t i = 0; i < KEYPAD_SIZE; i++) {
+                        cpu->memory[cpu->I + i] = cpu->V[i]; 
+                    }
+                    cpu->program_counter += 2;
                     break;
                 case 0x0065:
+                    for (uint8_t i = 0; i < KEYPAD_SIZE; i++) {
+                        cpu->V[i] = cpu->memory[cpu->I + i]; 
+                    }
+                    cpu->program_counter += 2;
                     break;
             }
             break;
